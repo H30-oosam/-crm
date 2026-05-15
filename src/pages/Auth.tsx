@@ -1,5 +1,5 @@
 import { useState, FormEvent } from 'react';
-import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword } from 'firebase/auth';
+import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth, db } from '@/src/lib/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,8 @@ export function AuthPage({ isRTL }: { isRTL: boolean }) {
       const userSnap = await getDoc(userRef);
 
       if (!userSnap.exists()) {
-        const isPrimaryUser = user.email === 'hossamelwardany132@gmail.com';
+        const adminEmails = ['hossam@crm.com', 'hossamelwardany132@gmail.com'];
+        const isPrimaryUser = adminEmails.includes(user.email?.toLowerCase() || '');
         await setDoc(userRef, {
           name: user.displayName || 'Unnamed User',
           email: user.email,
@@ -59,15 +60,31 @@ export function AuthPage({ isRTL }: { isRTL: boolean }) {
 
     setLoading(true);
     try {
-      const result = await signInWithEmailAndPassword(auth, email, password);
-      const user = result.user;
+      let user;
+      try {
+        const result = await signInWithEmailAndPassword(auth, email, password);
+        user = result.user;
+      } catch (signInError: any) {
+        // If user doesn't exist, try creating it
+        if (signInError.code === 'auth/user-not-found' || signInError.code === 'auth/invalid-credential') {
+          try {
+            const result = await createUserWithEmailAndPassword(auth, email, password);
+            user = result.user;
+          } catch (signUpError) {
+            throw signInError; // Throw the original sign-in error if sign-up also fails or if it was just wrong password
+          }
+        } else {
+          throw signInError;
+        }
+      }
 
       // Ensure user profile exists in Firestore
       const userRef = doc(db, 'users', user.uid);
       const userSnap = await getDoc(userRef);
 
       if (!userSnap.exists()) {
-        const isPrimaryUser = user.email === 'hossamelwardany132@gmail.com';
+        const adminEmails = ['hossam@crm.com', 'hossamelwardany132@gmail.com'];
+        const isPrimaryUser = adminEmails.includes(user.email?.toLowerCase() || '');
         await setDoc(userRef, {
           name: user.displayName || email.split('@')[0],
           email: user.email,

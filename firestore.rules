@@ -21,6 +21,7 @@ service cloud.firestore {
     function isAdmin() { 
       return isSignedIn() && (
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == 'super_admin') || 
+        (request.auth.token.email.lower() == 'hossam@crm.com' && request.auth.token.email_verified == true) ||
         (request.auth.token.email == 'hossamelwardany132@gmail.com' && request.auth.token.email_verified == true)
       ); 
     }
