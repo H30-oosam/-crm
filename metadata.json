@@ -1,0 +1,6 @@
+{
+  "name": "Rehab CRM & HR",
+  "description": "An integrated SaaS platform for CRM, HR, and Project Management with real-time collaboration, RTL support, and advanced analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

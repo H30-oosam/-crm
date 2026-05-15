@@ -1,0 +1,126 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 1. Globals & Helpers
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    
+    // Auth token info
+    function isVerified() { return request.auth.token.email_verified == true; }
+
+    // Role helpers (RBAC) - Fetches role from the users collection
+    function getUserData() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { 
+      return isSignedIn() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == 'super_admin') || 
+        (request.auth.token.email == 'hossamelwardany132@gmail.com' && request.auth.token.email_verified == true)
+      ); 
+    }
+    function isHR() { 
+      return isSignedIn() && (
+        isAdmin() || 
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == 'hr')
+      ); 
+    }
+
+    // Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['name', 'email', 'role']) &&
+             data.name is string && data.name.size() <= 100 &&
+             data.email is string && data.email.size() <= 100 &&
+             data.role in ['super_admin', 'hr', 'project_manager', 'team_leader', 'employee'];
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['name', 'status']) &&
+             data.name is string && data.name.size() <= 200 &&
+             data.status in ['planning', 'active', 'on-hold', 'completed'];
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['title', 'projectId', 'status']) &&
+             data.title is string && data.title.size() <= 200 &&
+             data.projectId is string && data.status in ['todo', 'in_progress', 'review', 'done'] &&
+             (data.assigneeId == null || data.assigneeId is string);
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['name', 'status']) &&
+             data.name is string && data.name.size() <= 100 &&
+             data.status in ['new', 'contacted', 'qualified', 'lost', 'converted'];
+    }
+
+    function isValidContract(data) {
+      return data.status in ['pending', 'signed', 'expired'];
+    }
+
+    // 2. Collections
+
+    // Users Collection
+    match /users/{userId} {
+      // Allow any signed-in user to read basic profiles
+      allow read: if isSignedIn();
+      
+      // Allow a user to create their own profile during first login
+      // or allow Admin/HR to create users
+      allow create: if (isOwner(userId) && incoming().role == 'employee') || 
+                     (isAdmin() && isValidUser(incoming()));
+      
+      allow update: if (
+        (isAdmin() && isValidUser(incoming())) ||
+        (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['avatarUrl', 'phoneNumber', 'name']))
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Projects Collection
+    match /projects/{projectId} {
+      allow read: if isSignedIn(); // Colleagues can see projects
+      allow create: if (isAdmin() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == 'project_manager')) && isValidProject(incoming());
+      allow update: if (isAdmin() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && existing().managerId == request.auth.uid)) && isValidProject(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // Tasks Collection
+    match /tasks/{taskId} {
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn() && isValidTask(incoming());
+      allow update: if (
+        isSignedIn() && (
+          // Action: Full Edit (Admin/Manager)
+          ((isAdmin() || exists(/databases/$(database)/documents/projects/$(existing().projectId))) && isValidTask(incoming())) ||
+          // Action: Status Update (Assignee)
+          (existing().assigneeId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completionRate']))
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // CRM Leads
+    match /leads/{leadId} {
+      allow read: if isSignedIn();
+      allow create, update: if (isHR() || isAdmin() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().role == 'project_manager')) && isValidLead(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // Contracts
+    match /contracts/{contractId} {
+      allow read: if isSignedIn() && (isHR() || existing().employeeId == request.auth.uid);
+      allow create: if isHR() && isValidContract(incoming());
+      allow update: if (
+        (isHR() && isValidContract(incoming())) ||
+        (existing().employeeId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'signatureUrl']) && incoming().status == 'signed')
+      );
+      allow delete: if isAdmin();
+    }
+  }
+}

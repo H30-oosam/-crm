@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "Represents a project within the Rehab platform.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "The name of the project" },
+        "description": { "type": "string", "description": "A detailed description of the project" },
+        "managerId": { "type": "string", "description": "UID of the project manager" },
+        "status": { "type": "string", "enum": ["planning", "active", "on-hold", "completed"], "description": "Current status of the project" },
+        "startDate": { "type": "string", "format": "date-time", "description": "Project start date" },
+        "endDate": { "type": "string", "format": "date-time", "description": "Project target end date" },
+        "completionRate": { "type": "number", "description": "Percentage of completion (0-100)" },
+        "departmentIds": { "type": "array", "items": { "type": "string" }, "description": "IDs of departments within this project" }
+      },
+      "required": ["name", "status"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Represents an employee or administrator in the system.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["super_admin", "hr", "project_manager", "team_leader", "employee"] },
+        "nationalId": { "type": "string" },
+        "salary": { "type": "number" },
+        "departmentId": { "type": "string" },
+        "projectId": { "type": "string", "description": "The project this employee is assigned to" },
+        "position": { "type": "string" },
+        "managerId": { "type": "string" },
+        "leaveBalance": { "type": "number" },
+        "phoneNumber": { "type": "string" }
+      },
+      "required": ["name", "email", "role"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "A task within a project.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "projectId": { "type": "string" },
+        "assigneeId": { "type": "string" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "review", "done"] },
+        "dueDate": { "type": "string", "format": "date-time" },
+        "completionRate": { "type": "number" },
+        "subtasks": { "type": "array", "items": { "type": "object" } }
+      },
+      "required": ["title", "projectId", "status"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "A CRM lead.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "source": { "type": "string" },
+        "status": { "type": "string", "enum": ["new", "contacted", "qualified", "lost", "converted"] },
+        "pipelineStage": { "type": "string" },
+        "assigneeId": { "type": "string" },
+        "projectId": { "type": "string" },
+        "notes": { "type": "string" }
+      },
+      "required": ["name", "status"]
+    },
+    "Contract": {
+      "title": "Contract",
+      "description": "An employee contract.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string" },
+        "contractUrl": { "type": "string" },
+        "signatureUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "signed", "expired"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Main projects collection"
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "All system users and employees"
+    },
+    "/tasks/{taskId}": {
+      "schema": "Task",
+      "description": "Global tasks collection, filtered by projectId"
+    },
+    "/leads/{leadId}": {
+      "schema": "Lead",
+      "description": "CRM leads"
+    },
+    "/contracts/{contractId}": {
+      "schema": "Contract",
+      "description": "Employee contracts"
+    }
+  }
+}
